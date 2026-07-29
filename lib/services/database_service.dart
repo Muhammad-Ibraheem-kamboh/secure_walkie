@@ -22,6 +22,20 @@ class DatabaseService {
     }
   }
 
+  /// Securely wipes all messages and the chat instance from local storage
+  static Future<void> deleteChat(String chatId) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    // 1. Delete message storage key for this chat
+    await prefs.remove(_messagesPrefix + chatId);
+
+    // 2. Remove chat from the main chat list
+    List<Chat> chats = await getChats();
+    chats.removeWhere((c) => c.id == chatId);
+    List<String> jsonChats = chats.map((c) => json.encode(c.toMap())).toList();
+    await prefs.setStringList(_chatsKey, jsonChats);
+  }
+
   static Future<List<Chat>> getChats() async {
     final prefs = await SharedPreferences.getInstance();
     List<String>? jsonChats = prefs.getStringList(_chatsKey);

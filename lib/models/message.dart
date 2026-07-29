@@ -5,12 +5,22 @@ class Message {
   final int timestamp;
   final bool isMine;
 
+  // New File Sharing Properties
+  final bool isFile;
+  final String? fileName;
+  final String? filePath;
+  final int? fileSize;
+
   Message({
     required this.id,
     required this.chatId,
     required this.text,
     required this.timestamp,
     required this.isMine,
+    this.isFile = false,
+    this.fileName,
+    this.filePath,
+    this.fileSize,
   });
 
   Map<String, dynamic> toMap() {
@@ -20,6 +30,10 @@ class Message {
       'text': text,
       'timestamp': timestamp,
       'isMine': isMine,
+      'isFile': isFile,
+      'fileName': fileName,
+      'filePath': filePath,
+      'fileSize': fileSize,
     };
   }
 
@@ -30,6 +44,10 @@ class Message {
       text: map['text'],
       timestamp: map['timestamp'],
       isMine: map['isMine'],
+      isFile: map['isFile'] ?? false,
+      fileName: map['fileName'],
+      filePath: map['filePath'],
+      fileSize: map['fileSize'],
     );
   }
 }

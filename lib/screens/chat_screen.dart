@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../models/chat.dart';
 import '../models/message.dart';
 import '../services/database_service.dart';
+import '../services/file_service.dart';
+import '../services/network_service.dart';
 
 class ChatScreen extends StatefulWidget {
   final Chat chat;
@@ -20,10 +22,25 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _loadMessages();
+
+    NetworkService.onMessageReceived = () {
+      if (mounted) {
+        _loadMessages();
+      }
+    };
+  }
+
+  @override
+  void dispose() {
+    _msgController.dispose();
+    _scrollController.dispose();
+    NetworkService.onMessageReceived = null;
+    super.dispose();
   }
 
   Future<void> _loadMessages() async {
     List<Message> msgs = await DatabaseService.getMessages(widget.chat.id);
+    if (!mounted) return;
     setState(() {
       _messages = msgs;
     });
@@ -33,13 +50,25 @@ class _ChatScreenState extends State<ChatScreen> {
   void _scrollToBottom() {
     if (_scrollController.hasClients) {
       Future.delayed(const Duration(milliseconds: 100), () {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
       });
     }
+  }
+
+  String _formatTime(int epochMs) {
+    final dateTime = DateTime.fromMillisecondsSinceEpoch(epochMs);
+    final hour = dateTime.hour == 0
+        ? 12
+        : (dateTime.hour > 12 ? dateTime.hour - 12 : dateTime.hour);
+    final minute = dateTime.minute.toString().padLeft(2, '0');
+    final period = dateTime.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
   }
 
   Future<void> _sendMessage() async {
@@ -56,32 +85,79 @@ class _ChatScreenState extends State<ChatScreen> {
       isMine: true,
     );
 
-    setState(() {
-      _messages.add(newMessage);
-    });
+    await _saveAndDisplayMessage(newMessage);
+    await NetworkService.sendMessagePayload(widget.chat.id, newMessage);
+  }
 
+  Future<void> _pickAndSendFile() async {
+    final file = await FileService.pickFile();
+    if (file == null) return;
+
+    final newMessage = Message(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      chatId: widget.chat.id,
+      text: "Sent a file",
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      isMine: true,
+      isFile: true,
+      fileName: file.name,
+      filePath: file.path,
+      fileSize: file.size,
+    );
+
+    await _saveAndDisplayMessage(newMessage);
+    await NetworkService.sendMessagePayload(widget.chat.id, newMessage);
+  }
+
+  Future<void> _saveAndDisplayMessage(Message message) async {
+    setState(() {
+      _messages.add(message);
+    });
     _scrollToBottom();
-    await DatabaseService.saveMessage(newMessage);
+    await DatabaseService.saveMessage(message);
   }
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         title: Row(
           children: [
             CircleAvatar(
               radius: 16,
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+              backgroundColor: colorScheme.primaryContainer,
               child: Text(
-                widget.chat.name[0].toUpperCase(),
+                widget.chat.name.isNotEmpty
+                    ? widget.chat.name[0].toUpperCase()
+                    : '?',
                 style: const TextStyle(fontSize: 14),
               ),
             ),
             const SizedBox(width: 10),
-            Text(widget.chat.name),
+            Expanded(
+              child: Text(widget.chat.name, overflow: TextOverflow.ellipsis),
+            ),
           ],
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.delete_sweep),
+            tooltip: 'Clear Chat',
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await DatabaseService.deleteChat(widget.chat.id);
+              if (!mounted) return;
+              setState(() {
+                _messages.clear();
+              });
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Secure chat wiped.')),
+              );
+            },
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -103,15 +179,15 @@ class _ChatScreenState extends State<ChatScreen> {
                       margin: const EdgeInsets.symmetric(vertical: 4),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 10,
+                        vertical: 8,
+                      ),
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.of(context).size.width * 0.75,
                       ),
                       decoration: BoxDecoration(
                         color: isMe
-                            ? Theme.of(context).colorScheme.primary
-                            // Updated to the modern Material 3 color standard
-                            : Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
+                            ? colorScheme.primary
+                            : colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.only(
                           topLeft: const Radius.circular(16),
                           topRight: const Radius.circular(16),
@@ -123,13 +199,70 @@ class _ChatScreenState extends State<ChatScreen> {
                               : const Radius.circular(16),
                         ),
                       ),
-                      child: Text(
-                        msg.text,
-                        style: TextStyle(
-                          color: isMe
-                              ? Theme.of(context).colorScheme.onPrimary
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: isMe
+                            ? CrossAxisAlignment.end
+                            : CrossAxisAlignment.start,
+                        children: [
+                          if (msg.isFile)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.insert_drive_file,
+                                  color: isMe ? Colors.white : Colors.black87,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        msg.fileName ?? "Unknown File",
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: isMe
+                                              ? Colors.white
+                                              : Colors.black87,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        FileService.formatBytes(
+                                          msg.fileSize ?? 0,
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: isMe
+                                              ? Colors.white70
+                                              : Colors.black54,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            Text(
+                              msg.text,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: isMe
+                                    ? colorScheme.onPrimary
+                                    : colorScheme.onSurface,
+                              ),
+                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _formatTime(msg.timestamp),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: isMe ? Colors.white70 : Colors.black54,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -140,6 +273,11 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: const EdgeInsets.all(8.0),
               child: Row(
                 children: [
+                  IconButton(
+                    icon: const Icon(Icons.attach_file),
+                    onPressed: _pickAndSendFile,
+                    color: colorScheme.primary,
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _msgController,
@@ -159,12 +297,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   const SizedBox(width: 8),
                   CircleAvatar(
                     radius: 24,
-                    backgroundColor: Theme.of(context).colorScheme.primary,
+                    backgroundColor: colorScheme.primary,
                     child: IconButton(
-                      icon: Icon(
-                        Icons.send,
-                        color: Theme.of(context).colorScheme.onPrimary,
-                      ),
+                      icon: Icon(Icons.send, color: colorScheme.onPrimary),
                       onPressed: _sendMessage,
                     ),
                   ),
