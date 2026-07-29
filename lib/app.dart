@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'screens/home_screen.dart';
+import 'screens/splash_screen.dart';
 
 class SecureWalkieApp extends StatelessWidget {
   const SecureWalkieApp({super.key});
@@ -7,10 +7,12 @@ class SecureWalkieApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
       title: 'Secure Walkie',
-      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.green),
-      home: const HomeScreen(),
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.light(useMaterial3: true),
+      darkTheme: ThemeData.dark(useMaterial3: true),
+      themeMode: ThemeMode.system,
+      home: const SplashScreen(),
     );
   }
 }

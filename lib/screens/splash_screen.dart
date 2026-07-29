@@ -1,6 +1,7 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/preferences_service.dart';
 import 'home_screen.dart';
+import 'name_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -10,63 +11,53 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-
   @override
   void initState() {
     super.initState();
+    _routeUser();
+  }
 
-    Timer(
-      const Duration(seconds: 2),
-      () {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const HomeScreen(),
-          ),
-        );
-      },
-    );
+  Future<void> _routeUser() async {
+    // Artificial delay for branding
+    await Future.delayed(const Duration(seconds: 2));
+
+    String? username = await PreferencesService.getUsername();
+
+    if (!mounted) return;
+
+    if (username != null && username.isNotEmpty) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const HomeScreen()),
+      );
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const NameScreen()),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-
-    return Scaffold(
-
-      backgroundColor: Colors.green,
-
-      body: const Center(
-
-        child: Column(
-
-          mainAxisAlignment: MainAxisAlignment.center,
-
-          children: [
-
-            Icon(
-              Icons.wifi,
-              size: 100,
-              color: Colors.white,
-            ),
-
-            SizedBox(height:20),
-
-            Text(
-              "Secure Walkie",
-              style: TextStyle(
-                fontSize:32,
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+    return const Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.security, size: 80, color: Colors.green),
+              SizedBox(height: 20),
+              Text(
+                'Secure Walkie',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
-            ),
-
-          ],
-
+              SizedBox(height: 20),
+              CircularProgressIndicator(),
+            ],
+          ),
         ),
-
       ),
-
     );
   }
-
 }
