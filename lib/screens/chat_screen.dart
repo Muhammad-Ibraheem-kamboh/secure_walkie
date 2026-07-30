@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:open_file/open_file.dart';
 import '../models/chat.dart';
 import '../models/message.dart';
 import '../services/database_service.dart';
 import '../services/file_service.dart';
 import '../services/network_service.dart';
+import '../services/preferences_service.dart';
 
 class ChatScreen extends StatefulWidget {
   final Chat chat;
@@ -17,17 +19,34 @@ class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController _msgController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   List<Message> _messages = [];
+  String _myUsername = "User";
 
   @override
   void initState() {
     super.initState();
-    _loadMessages();
+    _initialLoad();
 
     NetworkService.onMessageReceived = () {
       if (mounted) {
         _loadMessages();
       }
     };
+  }
+
+  Future<void> _initialLoad() async {
+    await _loadMyUsername();
+    await _loadMessages();
+  }
+
+  Future<void> _loadMyUsername() async {
+    final username = await PreferencesService.getUsername();
+    if (mounted) {
+      setState(() {
+        _myUsername = (username != null && username.isNotEmpty)
+            ? username
+            : "User";
+      });
+    }
   }
 
   @override
@@ -86,7 +105,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
 
     await _saveAndDisplayMessage(newMessage);
-    await NetworkService.sendMessagePayload(widget.chat.id, newMessage);
+    await NetworkService.sendMessagePayload(
+      widget.chat.id,
+      newMessage,
+      _myUsername,
+    );
   }
 
   Future<void> _pickAndSendFile() async {
@@ -106,7 +129,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
 
     await _saveAndDisplayMessage(newMessage);
-    await NetworkService.sendMessagePayload(widget.chat.id, newMessage);
+    await NetworkService.sendMessagePayload(
+      widget.chat.id,
+      newMessage,
+      _myUsername,
+    );
   }
 
   Future<void> _saveAndDisplayMessage(Message message) async {
@@ -205,44 +232,66 @@ class _ChatScreenState extends State<ChatScreen> {
                             : CrossAxisAlignment.start,
                         children: [
                           if (msg.isFile)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.insert_drive_file,
-                                  color: isMe ? Colors.white : Colors.black87,
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        msg.fileName ?? "Unknown File",
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: isMe
-                                              ? Colors.white
-                                              : Colors.black87,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        FileService.formatBytes(
-                                          msg.fileSize ?? 0,
-                                        ),
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: isMe
-                                              ? Colors.white70
-                                              : Colors.black54,
+                            InkWell(
+                              onTap: () async {
+                                if (msg.filePath != null &&
+                                    msg.filePath!.isNotEmpty) {
+                                  final result = await OpenFile.open(
+                                    msg.filePath,
+                                  );
+                                  if (result.type != ResultType.done &&
+                                      context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Could not open file: ${result.message}',
                                         ),
                                       ),
-                                    ],
+                                    );
+                                  }
+                                }
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.insert_drive_file,
+                                    color: isMe ? Colors.white : Colors.black87,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          msg.fileName ?? "Unknown File",
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            decoration:
+                                                TextDecoration.underline,
+                                            color: isMe
+                                                ? Colors.white
+                                                : Colors.black87,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          FileService.formatBytes(
+                                            msg.fileSize ?? 0,
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: isMe
+                                                ? Colors.white70
+                                                : Colors.black54,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             )
                           else
                             Text(

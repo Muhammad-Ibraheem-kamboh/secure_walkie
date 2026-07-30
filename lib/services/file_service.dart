@@ -6,7 +6,7 @@ class FileService {
   static Future<PlatformFile?> pickFile() async {
     try {
       // Direct static call (Compatible with file_picker 11.x)
-      FilePickerResult? result = await FilePicker.pickFiles(
+      FilePickerResult? result = await FilePicker.platform.pickFiles(
         allowMultiple: false,
         type: FileType.any,
       );

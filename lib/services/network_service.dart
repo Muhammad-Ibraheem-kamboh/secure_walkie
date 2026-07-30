@@ -1,42 +1,69 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
+import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/message.dart';
-import '../services/database_service.dart';
+import 'database_service.dart';
 
 class NetworkPeer {
-  final String username;
   final String ipAddress;
-  final DateTime lastSeen;
+  final String username;
 
-  NetworkPeer({
-    required this.username,
-    required this.ipAddress,
-    required this.lastSeen,
-  });
+  NetworkPeer({required this.ipAddress, required this.username});
 }
 
 class NetworkService {
-  static const int udpPort = 45454;
-  static const int tcpPort = 45455;
+  static ServerSocket? _serverSocket;
+  static RawDatagramSocket? _udpSocket;
+  static const int port = 45455;
+  static const int udpPort = 45456;
+  static Function? onMessageReceived;
 
-  RawDatagramSocket? _udpSocket;
-  ServerSocket? _tcpServer;
-
-  final Map<String, NetworkPeer> _discoveredPeers = {};
-  final StreamController<List<NetworkPeer>> _peersController =
-      StreamController.broadcast();
-
+  final _peersController = StreamController<List<NetworkPeer>>.broadcast();
   Stream<List<NetworkPeer>> get peersStream => _peersController.stream;
-  static Function()? onMessageReceived;
 
-  Future<void> startService(String currentUsername) async {
+  final List<NetworkPeer> _discoveredPeers = [];
+  Timer? _broadcastTimer;
+
+  Future<void> startService(String username) async {
+    await startServer();
+    await _startUdpDiscovery(username);
+  }
+
+  static Future<void> startServer() async {
     try {
-      // UDP Discovery
+      if (_serverSocket != null) {
+        await _serverSocket?.close();
+      }
+
+      _serverSocket = await ServerSocket.bind(
+        InternetAddress.anyIPv4,
+        port,
+        shared: true,
+      );
+      debugPrint("NetworkService Server running on port $port");
+
+      _serverSocket!.listen(
+        (Socket clientSocket) {
+          _handleIncomingConnection(clientSocket);
+        },
+        onError: (error) {
+          debugPrint("Server Socket Error: $error");
+        },
+      );
+    } catch (e) {
+      debugPrint("Network Service Error: $e");
+    }
+  }
+
+  Future<void> _startUdpDiscovery(String myUsername) async {
+    try {
+      _udpSocket?.close();
       _udpSocket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
         udpPort,
+        reuseAddress: true,
+        reusePort: false,
       );
       _udpSocket?.broadcastEnabled = true;
 
@@ -44,79 +71,106 @@ class NetworkService {
         if (event == RawSocketEvent.read) {
           Datagram? dg = _udpSocket?.receive();
           if (dg != null) {
-            final message = utf8.decode(dg.data);
-            if (message.startsWith("SECURE_WALKIE_BEACON:")) {
-              final peerName = message.split(":")[1];
-              final peerIp = dg.address.address;
+            String message = utf8.decode(dg.data);
+            List<String> parts = message.split('|');
+            if (parts.length >= 2 && parts[0] == "DISCOVER") {
+              String peerUser = parts[1];
+              String peerIp = dg.address.address;
 
-              if (peerName != currentUsername) {
-                _discoveredPeers[peerIp] = NetworkPeer(
-                  username: peerName,
-                  ipAddress: peerIp,
-                  lastSeen: DateTime.now(),
+              if (!_isLocalIp(peerIp)) {
+                int existingIndex = _discoveredPeers.indexWhere(
+                  (p) => p.ipAddress == peerIp,
                 );
-                _peersController.add(_discoveredPeers.values.toList());
+                if (existingIndex == -1) {
+                  _discoveredPeers.add(
+                    NetworkPeer(ipAddress: peerIp, username: peerUser),
+                  );
+                } else {
+                  _discoveredPeers[existingIndex] = NetworkPeer(
+                    ipAddress: peerIp,
+                    username: peerUser,
+                  );
+                }
+                _peersController.add(List.from(_discoveredPeers));
               }
             }
           }
         }
       });
 
-      Timer.periodic(const Duration(seconds: 3), (timer) {
-        final beaconData = utf8.encode("SECURE_WALKIE_BEACON:$currentUsername");
-        _udpSocket?.send(
-          beaconData,
-          InternetAddress("255.255.255.255"),
-          udpPort,
-        );
-      });
-
-      // TCP Server for Incoming Data
-      _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, tcpPort);
-      _tcpServer?.listen((Socket socket) {
-        _handleIncomingSocket(socket);
+      _broadcastTimer?.cancel();
+      _broadcastTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+        String pingMsg = "DISCOVER|$myUsername";
+        List<int> data = utf8.encode(pingMsg);
+        _udpSocket?.send(data, InternetAddress('255.255.255.255'), udpPort);
       });
     } catch (e) {
-      debugPrint("Network Service Error: $e");
+      debugPrint("UDP Discovery Error: $e");
     }
   }
 
-  void _handleIncomingSocket(Socket socket) {
-    List<int> bytes = [];
+  static bool _isLocalIp(String ip) {
+    return ip == '127.0.0.1' || ip == '::1';
+  }
+
+  static Future<String> getLocalIpAddress() async {
+    for (var interface in await NetworkInterface.list()) {
+      for (var addr in interface.addresses) {
+        if (addr.type == InternetAddressType.IPv4 && !addr.isLoopback) {
+          return addr.address;
+        }
+      }
+    }
+    return '127.0.0.1';
+  }
+
+  static void _handleIncomingConnection(Socket socket) {
+    final List<int> byteBuffer = [];
+
+    // DEFENSIVE FIX: Capture the actual IP of the device sending the TCP packet
+    final String actualSenderIp = socket.remoteAddress.address;
 
     socket.listen(
       (data) {
-        bytes.addAll(data);
+        byteBuffer.addAll(data);
+      },
+      onError: (error) {
+        debugPrint("Client socket stream error: $error");
+        socket.destroy();
       },
       onDone: () async {
         try {
-          final payloadStr = utf8.decode(bytes);
-          final map = jsonDecode(payloadStr) as Map<String, dynamic>;
+          final String decodedString = utf8.decode(byteBuffer);
+          final Map<String, dynamic> payload = jsonDecode(decodedString);
 
-          String? localFilePath;
+          String? savedFilePath = payload['filePath'];
 
-          // --- NEW: Rebuild the file from Base64 ---
-          if (map['isFile'] == true && map['fileBase64'] != null) {
-            List<int> fileBytes = base64Decode(map['fileBase64']);
-            // Save to the system's temporary directory
-            File tempFile = File(
-              '${Directory.systemTemp.path}/${map['fileName']}',
-            );
-            await tempFile.writeAsBytes(fileBytes);
-            localFilePath = tempFile.path;
+          if (payload['isFile'] == true && payload['fileBytes'] != null) {
+            try {
+              final directory = Directory.systemTemp;
+              final fileName = payload['fileName'] ?? 'received_file';
+              final localFile = File('${directory.path}/$fileName');
+              await localFile.writeAsBytes(base64Decode(payload['fileBytes']));
+              savedFilePath = localFile.path;
+            } catch (e) {
+              debugPrint("Error saving received file locally: $e");
+            }
           }
 
           final incomingMsg = Message(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            chatId: map['chatId'],
-            text: map['text'] ?? '',
+            id:
+                payload['id'] ??
+                DateTime.now().millisecondsSinceEpoch.toString(),
+            // FORCE the message into the chat belonging to the physical network sender
+            chatId: actualSenderIp,
+            text: payload['text'] ?? '',
             timestamp:
-                map['timestamp'] ?? DateTime.now().millisecondsSinceEpoch,
+                payload['timestamp'] ?? DateTime.now().millisecondsSinceEpoch,
             isMine: false,
-            isFile: map['isFile'] == true,
-            fileName: map['fileName'],
-            filePath: localFilePath, // Use the new local path
-            fileSize: map['fileSize'],
+            isFile: payload['isFile'] ?? false,
+            fileName: payload['fileName'],
+            fileSize: payload['fileSize'],
+            filePath: savedFilePath,
           );
 
           await DatabaseService.saveMessage(incomingMsg);
@@ -125,56 +179,71 @@ class NetworkService {
             onMessageReceived!();
           }
         } catch (e) {
-          debugPrint("Failed to parse incoming payload: $e");
-        } finally {
-          socket.close();
+          debugPrint("Error parsing accumulated payload: $e");
         }
+        socket.destroy();
       },
     );
   }
 
-  static Future<bool> sendMessagePayload(String targetIp, Message msg) async {
+  static Future<bool> sendMessagePayload(
+    String peerIp,
+    Message message,
+    String senderName,
+  ) async {
     try {
-      final socket = await Socket.connect(
-        targetIp,
-        tcpPort,
-        timeout: const Duration(seconds: 10),
-      );
+      String cleanIp = _extractIp(peerIp);
+      String myIp = await getLocalIpAddress();
 
-      String? fileBase64;
-
-      // --- NEW: Convert file to Base64 text for transmission ---
-      if (msg.isFile && msg.filePath != null) {
-        File file = File(msg.filePath!);
-        if (file.existsSync()) {
-          List<int> fileBytes = await file.readAsBytes();
-          fileBase64 = base64Encode(fileBytes);
+      String? base64FileBytes;
+      if (message.isFile && message.filePath != null) {
+        final file = File(message.filePath!);
+        if (await file.exists()) {
+          final bytes = await file.readAsBytes();
+          base64FileBytes = base64Encode(bytes);
         }
       }
 
-      final map = {
-        'chatId': msg.chatId,
-        'text': msg.text,
-        'timestamp': msg.timestamp,
-        'isFile': msg.isFile,
-        'fileName': msg.fileName,
-        'fileSize': msg.fileSize,
-        'fileBase64': fileBase64, // Send the encoded file data
+      final socket = await Socket.connect(
+        cleanIp,
+        port,
+        timeout: const Duration(seconds: 5),
+      );
+
+      final payload = {
+        'id': message.id,
+        'chatId': myIp,
+        'text': message.text,
+        'timestamp': message.timestamp,
+        'isFile': message.isFile,
+        'fileName': message.fileName,
+        'fileSize': message.fileSize,
+        'fileBytes': base64FileBytes,
+        'senderName': senderName,
       };
 
-      socket.write(jsonEncode(map));
+      socket.write(jsonEncode(payload));
       await socket.flush();
+
       await socket.close();
+      socket.destroy();
       return true;
     } catch (e) {
-      debugPrint("TCP Transfer Error to $targetIp: $e");
+      debugPrint("TCP Transfer Error to $peerIp: $e");
       return false;
     }
   }
 
-  void stop() {
+  static String _extractIp(String rawInput) {
+    RegExp ipRegex = RegExp(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b');
+    Match? match = ipRegex.firstMatch(rawInput);
+    return match != null ? match.group(0)! : rawInput;
+  }
+
+  static void stopServer() {
+    _serverSocket?.close();
     _udpSocket?.close();
-    _tcpServer?.close();
-    _peersController.close();
+    _serverSocket = null;
+    _udpSocket = null;
   }
 }
