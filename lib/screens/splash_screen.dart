@@ -40,20 +40,27 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
+    return Scaffold(
       body: SafeArea(
         child: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.security, size: 80, color: Colors.green),
-              SizedBox(height: 20),
-              Text(
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Image.asset(
+                  'assets/secure_walkie_logo_512.png',
+                  width: 108,
+                  height: 108,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
                 'Secure Walkie',
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
-              SizedBox(height: 20),
-              CircularProgressIndicator(),
+              const SizedBox(height: 20),
+              const CircularProgressIndicator(),
             ],
           ),
         ),

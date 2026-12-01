@@ -1,17 +1,38 @@
-# secure_walkie
+<div align="center">
 
-A new Flutter project.
+<img src="assets/secure_walkie_logo.svg" alt="Secure Walkie Logo" width="110" />
+
+# Secure Walkie
+
+**Offline Peer-to-Peer LAN Communication & Audio Utility Built with Flutter**
+
+[![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev/)
+[![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev/)
+[![Portfolio](https://img.shields.io/badge/Portfolio-ibrahim--abdaal--portfolio.vercel.app-11120F?style=for-the-badge&logo=vercel&logoColor=C8F169)](https://ibrahim-abdaal-portfolio.vercel.app)
+
+</div>
+
+---
+
+## Overview
+
+**Secure Walkie** enables direct, zero-internet peer-to-peer communication over local Wi-Fi / hotspot networks using UDP broadcast discovery and TCP socket streaming.
+
+## Tech Stack
+
+- **Framework**: Flutter & Dart
+- **Networking**: Local UDP Broadcast + TCP Sockets (Zero Internet Required)
+- **Platforms**: Android, iOS, Web, Windows, macOS, Linux
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+```bash
+git clone https://github.com/Muhammad-Ibraheem-kamboh/secure_walkie.git
+cd secure_walkie
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
+---
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Built by **[Muhammad Ibrahim (Abdaal)](https://ibrahim-abdaal-portfolio.vercel.app)**
