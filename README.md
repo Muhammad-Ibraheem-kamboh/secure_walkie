@@ -4,7 +4,7 @@
 
 # Secure Walkie
 
-**Offline Peer-to-Peer LAN Communication & Audio Utility Built with Flutter**
+**Offline Peer-to-Peer LAN Text & File Sharing Utility Built with Flutter (MVP)**
 
 [![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev/)
@@ -16,7 +16,7 @@
 
 ## Overview
 
-**Secure Walkie** enables direct, zero-internet peer-to-peer communication over local Wi-Fi / hotspot networks using UDP broadcast discovery and TCP socket streaming.
+**Secure Walkie (MVP)** enables direct, zero-internet peer-to-peer text messaging and file sharing over local Wi-Fi / hotspot networks using UDP broadcast discovery and TCP socket connections. *(Live voice streaming and end-to-end encryption are on the future roadmap and not yet implemented in this MVP.)*
 
 ## Tech Stack
 
