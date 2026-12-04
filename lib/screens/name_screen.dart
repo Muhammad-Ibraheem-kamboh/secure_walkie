@@ -37,7 +37,14 @@ class _NameScreenState extends State<NameScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.security, size: 80, color: Colors.green),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.asset(
+                    'assets/secure_walkie_logo_512.png',
+                    width: 96,
+                    height: 96,
+                  ),
+                ),
                 const SizedBox(height: 20),
                 const Text(
                   "Welcome to Secure Walkie",

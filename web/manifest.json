@@ -1,11 +1,11 @@
 {
-    "name": "secure_walkie",
-    "short_name": "secure_walkie",
+    "name": "Secure Walkie",
+    "short_name": "Secure Walkie",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Offline peer-to-peer LAN text and file sharing utility built with Flutter (MVP).",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
